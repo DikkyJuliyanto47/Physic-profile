@@ -12,16 +12,19 @@ const CATEGORIES = [
 
 interface CategoryWidgetProps {
   activeCategory?: string;
+  searchQuery?: string;
 }
 
 export function CategoryWidget({
   activeCategory = "",
+  searchQuery = "",
 }: CategoryWidgetProps) {
   return (
     <nav aria-label="Kategori berita" className="border-y border-border">
       <div className="flex flex-wrap items-center gap-x-6">
         {CATEGORIES.map((category) => {
           const params = new URLSearchParams();
+          if (searchQuery) params.set("q", searchQuery);
 
           if (category.value) {
             params.set("kategori", category.value);

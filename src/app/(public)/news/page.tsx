@@ -1,6 +1,6 @@
 import { BreadcrumbJsonLd } from "@/components/seo/BreadcrumbJsonLd";
 import { publicMetadata } from "@/config/seo";
-import { getPublishedNews, normalizeNewsCategory } from "@/lib/data";
+import { getPublishedNews, normalizeNewsCategory, normalizeNewsQuery } from "@/lib/data";
 import { Container, PageBreadcrumb, Section } from "@/components/ui";
 import {
   CategoryWidget,
@@ -12,6 +12,7 @@ import {
 interface BeritaPageProps {
   searchParams: Promise<{
     kategori?: string | string[];
+    q?: string | string[];
   }>;
 }
 
@@ -22,10 +23,12 @@ export const metadata = publicMetadata(
 );
 
 export default async function BeritaPage({ searchParams }: BeritaPageProps) {
-  const kategori = normalizeNewsCategory((await searchParams).kategori);
-  const newsItems = await getPublishedNews(kategori);
+  const params = await searchParams;
+  const kategori = normalizeNewsCategory(params.kategori);
+  const query = normalizeNewsQuery(params.q);
+  const newsItems = await getPublishedNews(kategori, query);
 
-  const isFiltered = Boolean(kategori);
+  const isFiltered = Boolean(kategori || query);
 
   const featuredNews = isFiltered ? undefined : newsItems[0];
   const archiveNews = isFiltered ? newsItems : newsItems.slice(1);
@@ -57,9 +60,9 @@ export default async function BeritaPage({ searchParams }: BeritaPageProps) {
               </p>
             </div>
 
-            <NewsSearch />
+            <NewsSearch key={query} />
 
-            <CategoryWidget activeCategory={kategori} />
+            <CategoryWidget activeCategory={kategori} searchQuery={query} />
 
             <NewsList items={archiveNews} />
           </section>
