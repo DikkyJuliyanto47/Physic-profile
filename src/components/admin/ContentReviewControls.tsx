@@ -18,6 +18,19 @@ const fieldClass =
 const buttonClass =
   "rounded-md border border-neutral-200 px-3 py-2 text-sm font-medium text-neutral-700 hover:bg-neutral-50 disabled:opacity-50";
 
+function datetimeInputValue(value: ContentPayload[string]) {
+  if (typeof value !== "string" || !value) return "";
+  if (!/(Z|[+-]\d{2}:\d{2})$/.test(value)) {
+    return value.includes("T") ? value : `${value}T00:00`;
+  }
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "";
+  // Display WIB while retaining the original ISO payload until the field changes.
+  return new Date(date.getTime() + 7 * 60 * 60 * 1000)
+    .toISOString()
+    .slice(0, -1);
+}
+
 export function ContentReviewControls({
   id,
   kind,
@@ -47,7 +60,7 @@ export function ContentReviewControls({
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [editing, setEditing] = useState(false);
-  const [draft] = useState<ContentPayload>(payload);
+  const [draft, setDraft] = useState<ContentPayload>({ ...payload });
   const permissions = contentPermissions(actor, state);
   const open =
     state.reviewStatus === "PENDING_REVIEW" ||
@@ -165,7 +178,11 @@ export function ContentReviewControls({
           type="button"
           disabled={busy}
           className={buttonClass}
-          onClick={() => setEditing(true)}
+          onClick={() => {
+            setDraft({ ...payload });
+            setError("");
+            setEditing(true);
+          }}
         >
           {operation === "DELETE"
             ? "Ajukan ulang penghapusan"
@@ -183,12 +200,133 @@ export function ContentReviewControls({
         >
           <fieldset disabled={busy} className="grid gap-4 sm:grid-cols-2">
             {operation !== "DELETE" &&
-              Object.entries(fields).map(([key]) => {
+              Object.entries(fields).map(([key, field]) => {
                 if (key === "status" && actor.role !== "SUPER_ADMIN")
                   return null;
 
-                return;
+                const inputId = `${fieldId}-${key}`;
+                const value = String(draft[key] ?? "");
+                const update = (value: ContentPayload[string]) =>
+                  setDraft((current) => ({ ...current, [key]: value }));
+                if (field.type === "boolean") { 
+                  return (
+                    <label
+                      key={key}
+                      htmlFor={inputId}
+                      className="flex items-center gap-2 text-sm text-neutral-700"
+                    >
+                      <input
+                        id={inputId}
+                        name={key}
+                        type="checkbox"
+                        checked={draft[key] === true}
+                        onChange={(event) => update(event.target.checked)}
+                      />
+                      {field.label}
+                    </label>
+                  );
+                }
 
+                return (
+                  <div
+                    key={key}
+                    className={
+                      field.type === "textarea" ? "sm:col-span-2" : undefined
+                    }
+                  >
+                    <label
+                      htmlFor={inputId}
+                      className="mb-1.5 block text-sm font-medium text-neutral-700"
+                    >
+                      {field.label}
+                      {field.type === "datetime" ? " (WIB)" : ""}
+                      {field.required && (
+                        <span className="ml-1 text-red-500">*</span>
+                      )}
+                    </label>
+                    {field.options || field.type === "reference" ? (
+                      <select
+                        id={inputId}
+                        name={key}
+                        required={field.required}
+                        value={value}
+                        onChange={(event) => update(event.target.value)}
+                        className={fieldClass}
+                      >
+                        <option value="">
+                          Pilih {field.label.toLowerCase()}
+                        </option>
+                        {field.options ? (
+                          field.options.map((option) => (
+                            <option key={option} value={option}>
+                              {option}
+                            </option>
+                          ))
+                        ) : (
+                          <>
+                            {value &&
+                              !choices(key).some(
+                                (option) => option.id === value,
+                              ) && (
+                                <option value={value}>
+                                  Referensi tidak tersedia
+                                </option>
+                              )}
+                            {choices(key).map((option) => (
+                              <option key={option.id} value={option.id}>
+                                {option.label}
+                              </option>
+                            ))}
+                          </>
+                        )}
+                      </select>
+                    ) : field.type === "textarea" ? (
+                      <textarea
+                        id={inputId}
+                        name={key}
+                        required={field.required}
+                        maxLength={field.max ?? 200000}
+                        rows={4}
+                        value={value}
+                        onChange={(event) => update(event.target.value)}
+                        className={fieldClass}
+                      />
+                    ) : (
+                      <input
+                        id={inputId}
+                        name={key}
+                        type={
+                          field.type === "datetime"
+                            ? "datetime-local"
+                            : field.type === "integer"
+                              ? "number"
+                              : field.type === "email" || field.type === "date"
+                                ? field.type
+                                : "text"
+                        }
+                        inputMode={field.type === "url" ? "url" : undefined}
+                        required={field.required}
+                        maxLength={field.max ?? 2048}
+                        step={
+                          field.type === "integer"
+                            ? 1
+                            : field.type === "datetime"
+                              ? "0.001"
+                              : undefined
+                        }
+                        min={field.type === "integer" ? -2147483648 : undefined}
+                        max={field.type === "integer" ? 2147483647 : undefined}
+                        value={
+                          field.type === "datetime"
+                            ? datetimeInputValue(draft[key])
+                            : value
+                        }
+                        onChange={(event) => update(event.target.value)}
+                        className={fieldClass}
+                      />
+                    )}
+                  </div>
+                );
               })}
           </fieldset>
           {operation === "DELETE" && (

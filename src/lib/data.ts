@@ -59,18 +59,25 @@ export function normalizeNewsCategory(
   return Object.values(NewsCategory).find((value) => value === category);
 }
 
+export function normalizeNewsQuery(value: string | string[] | undefined): string {
+  return (Array.isArray(value) ? value[0] : value)?.trim() ?? "";
+}
+
 export async function getPublishedNews(
   kategori?: string | string[],
+  q?: string | string[],
 ): Promise<NewsItem[]> {
   "use cache";
   cacheLife("hours");
   cacheTag("news");
 
   const category = normalizeNewsCategory(kategori);
+  const query = normalizeNewsQuery(q);
   const items = await prisma.news.findMany({
     where: {
       status: "PUBLISHED",
       ...(category && { category }),
+      ...(query && { title: { contains: query, mode: "insensitive" } }),
     },
     select: {
       id: true,
